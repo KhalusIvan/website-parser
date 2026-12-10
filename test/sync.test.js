@@ -9,6 +9,19 @@ test('partner list from the shop (data/partner.json) keeps its brand groups', ()
   assert.deepEqual(items.map((i) => [i.code, i.brand]), [['1042', 'SPL'], ['4360-0050', 'Moser'], ['J-82655', 'Jaguar']]);
 });
 
+test('partner list from KeyCRM: the brand of each group is given', () => {
+  const items = partnerItems(partnerJsonRows({ items: [
+    ['X1', 'Без категорії', ''],
+    ['GI0215', 'Щітка GaMa', 'Ga.Ma', 'Ga.Ma'],
+    ['AND17225', 'Шейвер Andis', 'Andis', 'Andis'],
+    ['C_TIN800', 'ItalWax віск', 'ItalWax', 'ItalWax'],
+    ['1042', 'Ножиці SPL 1042', 'SPL', 'SPL'],
+    ['JRL-G4-6', 'Насадка JRL', 'JRL', 'JRL'],
+    ['M1', 'Медичні', 'Medical PRO', 'Medical PRO'],
+  ] }));
+  assert.deepEqual(items.map((i) => [i.code, i.brand]), [['X1', ''], ['GI0215', 'GA.MA'], ['AND17225', 'Andis'], ['C_TIN800', 'ItalWax'], ['1042', 'SPL'], ['JRL-G4-6', 'JRL'], ['M1', 'Medical PRO']]);
+});
+
 test('offer links: each product page once', () => {
   const links = offerLinks({ products: [
     { key: 'p1', offers: [{ source: 'jrl', link: 'https://a/1', category: 'Машинки' }, { source: 'vroda', link: 'https://b/1' }] },

@@ -16,6 +16,12 @@ const HEADER_BRANDS = [
   [/^barbicide/i, 'Barbicide'],
 ];
 
+/** A brand the shop names itself (KeyCRM's category: "Ga.Ma", "MRD", "Andis"): the known spelling, else as it is. */
+function givenBrand(text) {
+  const t = String(text ?? '').trim();
+  return t ? brandFromName(t.replace(/-/g, ' ')) || headerBrand(t) || t : '';
+}
+
 function headerBrand(text) {
   for (const [re, brand] of HEADER_BRANDS) if (re.test(text.trim())) return brand;
   // a brand header is short ("MOSER ZOO", "JAGUAR TCC", "Exalto - манекени"); a group mentioning a
@@ -23,7 +29,10 @@ function headerBrand(text) {
   return text.trim().split(/\s+/).length <= 4 ? brandFromName(text.replace(/-/g, ' ')) : '';
 }
 
-/** Rows [code, name, ...] -> partner items [{ code, name, brand, group, row }]. */
+/**
+ * Rows [code, name, ...] -> partner items [{ code, name, brand, group, row }]. A header row may carry its brand
+ * in the 4th cell (the shop's list from KeyCRM); otherwise the brand comes from the header's text.
+ */
 export function partnerItems(rows) {
   const items = [];
   let brand = '';
@@ -32,8 +41,12 @@ export function partnerItems(rows) {
     const code = String(row[0] ?? '').trim();
     const name = String(row[1] ?? '').replace(/\s+/g, ' ').trim();
     if (!code && name) {
-      const b = headerBrand(name);
-      if (b) brand = b;
+      if (row[3] !== undefined) {
+        brand = givenBrand(row[3]);
+      } else {
+        const b = headerBrand(name);
+        if (b) brand = b;
+      }
       group = name;
       return;
     }
@@ -45,14 +58,14 @@ export function partnerItems(rows) {
 /**
  * The list the shop keeps in the repository (data/partner.json, written by the shop when a new
  * partner price file is sent to its bot): { items: [[code, name, group], ...] }. The groups become
- * header rows again, as in the partner's Excel file.
+ * header rows again, as in the partner's Excel file. From KeyCRM the brand is known: [code, name, group, brand].
  */
 export function partnerJsonRows(json) {
   const rows = [];
   let group = null;
-  for (const [code, name, grp = ''] of json.items ?? []) {
+  for (const [code, name, grp = '', brand] of json.items ?? []) {
     if (grp !== group) {
-      if (grp) rows.push(['', grp]);
+      if (grp) rows.push(brand === undefined ? ['', grp] : ['', grp, '', brand]);
       group = grp;
     }
     rows.push([code, name]);
