@@ -28,6 +28,8 @@ const randomBetween = (min, max) => min + Math.random() * (max - min);
  *    following pages fail at once, without retries; every `probeEvery`-th page is tried once, and the
  *    first answer brings normal work back. Otherwise one dead site (5 retries × 30 s per page) runs its
  *    job over the time limit, GitHub cancels it and the whole update is lost.
+ *  - `gapMs` (+ a random 0..`gapJitterMs`): the least time between two requests of this client, for sites
+ *    that block fast visitors (babyliss-pro.com.ua). All threads share it; retries wait their turn too.
  */
 export function createHttp({
   userAgent = DEFAULT_USER_AGENT,
@@ -40,12 +42,28 @@ export function createHttp({
   pauseBudgetMs = 60 * 60_000, // summed over threads: about 30 min of waiting with 2 threads
   downAfter = 10,
   probeEvery = 20,
+  gapMs = 0,
+  gapJitterMs = 0,
   log = console.log,
 } = {}) {
   let streak = 0; // pages that failed one after another
   let paused = 0; // ms spent in pauses after network errors
   let down = false; // the site doesn't answer: fail fast
   let skipped = 0; // pages failed at once while down
+  let lastAt = 0; // when the last request went out (pacing)
+  let gate = Promise.resolve(); // requests take their turn one after another (pacing)
+
+  /** Waits for this request's turn: at least gapMs (+ jitter) after the previous one. */
+  function pace() {
+    if (!gapMs && !gapJitterMs) return Promise.resolve();
+    const turn = gate.then(async () => {
+      const wait = lastAt + gapMs + Math.random() * gapJitterMs - Date.now();
+      if (wait > 0) await sleep(wait);
+      lastAt = Date.now();
+    });
+    gate = turn.catch(() => {});
+    return turn;
+  }
 
   async function getText(url) {
     let attempt = 0;
@@ -59,6 +77,7 @@ export function createHttp({
     let blockedWaits = 0;
     for (;;) {
       try {
+        await pace();
         const res = await fetch(url, {
           headers: {
             'User-Agent': userAgent,

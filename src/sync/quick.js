@@ -8,7 +8,7 @@ import { getSource } from '../sources/index.js';
 
 export async function scrapeLinks(sourceId, items, { outDir = 'output', log = console.log } = {}) {
   const source = getSource(sourceId);
-  const ctx = { http: createHttp({ log }), log, addProduct: () => {} };
+  const ctx = { http: createHttp({ log, ...(source.http ?? {}) }), log, addProduct: () => {} };
   const threads = source.concurrency ?? 2;
   let done = 0;
   const failed = [];

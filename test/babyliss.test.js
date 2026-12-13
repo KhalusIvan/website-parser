@@ -12,6 +12,7 @@ const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta
 function fakeHttp(routes) {
   const calls = [];
   const getText = async (url) => {
+    url = url.replace(/[?&]nocache=\d+$/, ''); // list pages are asked past the site's cache (freshLists)
     calls.push(url);
     const file = routes[url];
     if (!file) throw Object.assign(new Error(`HTTP 404 for ${url}`), { status: 404 });
@@ -123,4 +124,17 @@ test('helpers: money, categoryUrl, pageUrl, cleanLink, fitDescription', () => {
   const long = `<p style="color:red">${'x'.repeat(33000)}</p>`;
   assert.equal(fitDescription(long), `<p>${'x'.repeat(33000)}</p>`);
   assert.equal(fitDescription('<p style="a">short</p>'), '<p style="a">short</p>');
+});
+
+test('freshLists: list pages go past the page cache with one "nocache" value per run; product pages do not', async () => {
+  const asked = [];
+  const http = fakeHttp(SITE);
+  const spy = { ...http, getText: async (url) => (asked.push(url), http.getText(url)), getHtml: async (url) => (asked.push(url), http.getHtml(url)) };
+  await babyliss.collectLinks({ lang: 'ua', mode: 'category', url: `${B}/product-category/vypriamliachi/` }, ctx(spy));
+  const lists = asked.filter((u) => u.includes('/product-category/'));
+  assert.ok(lists.length >= 2);
+  assert.ok(lists.every((u) => /\?nocache=\d+$/.test(u)));
+  assert.equal(new Set(lists.map((u) => u.split('nocache=')[1])).size, 1);
+  assert.equal(babyliss.concurrency, 1);
+  assert.ok(babyliss.http.gapMs >= 1_000);
 });

@@ -143,11 +143,13 @@ export async function scrape({
   concurrency,
   limit = 0,
   log = console.log,
-  http = createHttp({ log }),
+  http,
   onProgress,
 }) {
   // A source id, or a source object (lets a new source be tried before it is registered).
   const source = typeof sourceId === 'object' ? sourceId : getSource(sourceId);
+  // the site's own request settings (e.g. pauses for sites that block fast visitors)
+  http ??= createHttp({ log, ...(source.http ?? {}) });
   if (!source.modes[mode]) {
     throw new Error(`Mode "${mode}" is not available for ${source.id}: ${Object.keys(source.modes).join(', ')}`);
   }

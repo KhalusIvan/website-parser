@@ -23,6 +23,9 @@
 //  - Specs: WooCommerce's attributes table (woodmart adds hint texts to some names - not exported).
 //    Attributes without a name (shown as their slug "pa_...") are skipped.
 //    vendor = the value of the site's brand attribute (e.g. "Виробник"), else the shop's brand.
+//  - freshLists (site setting): list pages are requested with "?nocache=<run>", so the site's page cache
+//    (LiteSpeed on babyliss-pro.com.ua) can't mix an old page 1 with a fresh page 2. When the order of a
+//    category changes, a product on the edge of two pages would otherwise be on neither for a run.
 import { fitDescription, normText, tidyHtml, trimChars } from '../../core/html.js';
 import { createProduct, movePrices } from '../../core/product.js';
 
@@ -147,9 +150,13 @@ function descriptionHtml($, selector) {
  *   brandSpec       - name of the attribute that holds the brand (e.g. "Виробник"), optional
  *   brand           - the shop's brand, used when the page shows none
  *   descriptionFallback - selector used when the description tab is missing/empty, optional
+ *   freshLists      - request list pages past the site's page cache (see the note at the top), optional
+ *   concurrency, http - request settings (threads; pauses for sites that block fast visitors), optional
  */
 export function createWooSource(site) {
   const home = `${site.website}/`;
+  let bust = ''; // "nocache=<run start>" for freshLists, the same for every list page of one run
+  const listUrl = (u) => (bust ? `${u}${u.includes('?') ? '&' : '?'}${bust}` : u);
 
   /**
    * Adds the products of a category to `links`: Map(link -> { category, listPrice, listSpecial, listStock }).
@@ -160,7 +167,7 @@ export function createWooSource(site) {
     if (visited.has(url)) return;
     visited.add(url);
 
-    let $page = await ctx.http.getHtml(url);
+    let $page = await ctx.http.getHtml(listUrl(url));
     const category = breadcrumb($page).join('/');
 
     const subcategories = $page('.site-content .category-grid-item a[href*="/product-category/"]')
@@ -172,7 +179,7 @@ export function createWooSource(site) {
     for (let page = 1; page <= MAX_PAGES; page++) {
       if (page > 1) {
         try {
-          $page = await ctx.http.getHtml(pageUrl(url, page));
+          $page = await ctx.http.getHtml(listUrl(pageUrl(url, page)));
         } catch (err) {
           if (err.status === 404) break; // past the last page
           throw err;
@@ -209,6 +216,7 @@ export function createWooSource(site) {
   }
 
   async function collectLinks({ mode, url }, ctx) {
+    bust = site.freshLists ? `nocache=${Date.now()}` : '';
     const links = new Map();
     const visited = new Set();
     if (mode === 'all') {
@@ -299,7 +307,8 @@ export function createWooSource(site) {
       all: { label: 'Whole site', needsUrl: false },
       category: { label: 'One category (paste URL)', needsUrl: true },
     },
-    concurrency: 2,
+    concurrency: site.concurrency ?? 2,
+    http: site.http,
     collectLinks,
     parseProduct,
   };
