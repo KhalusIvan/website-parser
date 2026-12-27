@@ -48,6 +48,28 @@ export function withoutEndedGift(p) {
   };
 }
 
+/**
+ * A supplier's name with a wrong code in it (the code itself is right): our code -> the wrong one in the name.
+ * Checked by hand: a similar code in a name is often another product (a part, a variant), so no guessing.
+ */
+const NAME_CODE_FIXES = {
+  // the code is the one of the shop's 1C (KeyCRM); the names of the suppliers have another one
+  '4314-0475': '4314-0470', // Wahl Turbo Booster 3400 Ergo Light
+  '08081-216': '08081-016', // Wahl Detailer
+  'BAB2232E': 'BAB2230E', // BaByliss styler 19 mm
+  '4417-0470': '4417-0472', // Wahl Cutek Advanced
+  'JRL-JPF004-5': 'JRL-JPF004-4', // JRL dustbin board
+  'S08148-7035': 'S08148-7030', // Wahl control board
+};
+
+/** The product with the code in its name put right (NAME_CODE_FIXES; the others as they are). */
+export function withRightCodeInName(p) {
+  const wrong = NAME_CODE_FIXES[p.sku];
+  if (!wrong) return p;
+  const fix = (name) => name.split(wrong).join(p.sku);
+  return { ...p, nameUa: fix(p.nameUa), nameRu: fix(p.nameRu) };
+}
+
 const byContent = (a, b) => a.rank - b.rank || textLength(b.ua.description) - textLength(a.ua.description);
 const hasCyrillic = (s) => /\p{Script=Cyrillic}/u.test(s);
 
@@ -250,7 +272,7 @@ export async function buildCatalog({ dir = 'output', partnerFile = null, log = c
         available: o.available,
       })),
     });
-    products[products.length - 1] = withoutEndedGift(products.at(-1));
+    products[products.length - 1] = withRightCodeInName(withoutEndedGift(products.at(-1)));
   }
   if (unclassified.length) log(`${unclassified.length} products without a category rule -> "tools-other": ${unclassified.slice(0, 5).map((o) => o.ua.name).join(' | ')}`);
 
