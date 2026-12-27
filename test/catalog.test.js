@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { alignAttributes, valueTranslator } from '../src/core/align.js';
 import { canonicalAttribute } from '../src/catalog/attributes.js';
 import { brandFamily, brandFromName, canonicalBrand } from '../src/catalog/brands.js';
-import { photoCandidates, priceOffer, withRightCodeInName, withoutEndedGift } from '../src/catalog/build.js';
+import { photoCandidates, photoOffer, priceOffer, withRightCodeInName, withoutEndedGift } from '../src/catalog/build.js';
 import { cleanDescription } from '../src/catalog/html.js';
 import { groupOffers, skuKey } from '../src/catalog/offers.js';
 import { slugify } from '../src/catalog/slug.js';
@@ -207,4 +207,11 @@ test('a wrong code in a supplier name is put right (only the listed products)', 
   assert.equal(withRightCodeInName({ sku: 'BAB2232E', nameUa: 'Стайлер BaByliss BAB2230E, 19mm', nameRu: '' }).nameUa, 'Стайлер BaByliss BAB2232E, 19mm');
   const other = { sku: '1854-7041', nameUa: 'Ніж до машинки Wahl 1854-7022', nameRu: '' };
   assert.equal(withRightCodeInName(other), other);
+});
+
+test('photos of a shop that shows another product are not taken for it', () => {
+  const o = (source, n) => ({ source, rank: 1, ua: { images: Array.from({ length: n }, (_, i) => `https://${source}/${i}.jpg`).join(';') } });
+  const offers = [o('moser', 2), o('kucheryawiy', 5)];
+  assert.equal(photoOffer(offers, '4360-0470').source, 'moser');
+  assert.equal(photoOffer(offers, '4314-0475').source, 'kucheryawiy');
 });

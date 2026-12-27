@@ -105,8 +105,14 @@ function descriptionOffer(offers) {
   return withText.sort(byContent).find((o) => textLength(cleanDescription(o.ua.description)) >= longest * 0.4);
 }
 
-/** The photo set: most photos, weighted by the shop's photo quality. */
-function photoOffer(offers) {
+/** Shops whose photos show another product, by our code: their photos are not taken for it. */
+const WRONG_PHOTOS = {
+  '4360-0470': ['kucheryawiy'], // Wahl Protect: kucheryawiy shows the Vanquish dryer
+};
+
+/** The photo set: most photos, weighted by the shop's photo quality (not from WRONG_PHOTOS shops). */
+export function photoOffer(offers, sku = '') {
+  offers = offers.filter((o) => !(WRONG_PHOTOS[sku] ?? []).includes(o.source));
   const score = (o) => Math.min((o.ua.images ?? '').split(';').filter(Boolean).length, MAX_PHOTOS) * (PHOTO_QUALITY[o.source] ?? 0.8);
   return [...offers].filter((o) => o.ua.images).sort((a, b) => score(b) - score(a) || a.rank - b.rank)[0] ?? null;
 }
@@ -221,7 +227,8 @@ export async function buildCatalog({ dir = 'output', partnerFile = null, log = c
     const main = list[0];
     const { offer: price, note: priceNote } = priceOffer(list);
     const text = descriptionOffer(list) ?? main;
-    const photos = photoOffer(list);
+    const sku = partner?.get(group.key)?.code ?? (main.sku || list.find((o) => o.sku)?.sku || '');
+    const photos = photoOffer(list, sku);
     const categoryId = list.map((o) => classify(o.source, o.ua.category, o.ua.name)).find(Boolean) ?? null;
     if (!categoryId) unclassified.push(main);
 
@@ -237,7 +244,7 @@ export async function buildCatalog({ dir = 'output', partnerFile = null, log = c
     products.push({
       key: group.key,
       // the partner's code when there is a partner list, else the article of the best shop
-      sku: partner?.get(group.key)?.code ?? (main.sku || list.find((o) => o.sku)?.sku || ''),
+      sku,
       partnerName: partner?.get(group.key)?.name ?? '',
       brand,
       maker,
