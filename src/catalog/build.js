@@ -2,7 +2,7 @@
 // the best texts, photos and characteristics, in one category tree.
 import { alignAttributes, valueTranslator } from '../core/align.js';
 import { RUSSIAN_NAMES, canonicalAttribute, cleanValue } from './attributes.js';
-import { cleanDescription, plainText, textLength } from './html.js';
+import { cleanDescription, dropParagraphs, plainText, textLength } from './html.js';
 import { groupOffers, loadOffers } from './offers.js';
 import { matchPartner, nameSimilarity, readPartnerFile } from './partner.js';
 import { CATEGORIES, categoryPath, classify } from './taxonomy.js';
@@ -14,6 +14,39 @@ const PHOTO_QUALITY = {
   spl4barber: 0.9, moser: 0.85, gama: 0.85, kucheryawiy: 0.7,
 };
 const MAX_PHOTOS = 10;
+
+/**
+ * Gifts that ended for us but still show on the suppliers' sites, by our product code: the gift goes from
+ * the name ("… + подарунок"), from the description (the paragraphs about the offer) and from the photos
+ * (the ones that show it; a part of the supplier's photo address, enough to tell it from the others).
+ */
+const ENDED_GIFTS = [
+  // GA.MA iQ2 / iQ3 Perfetto: the stand / holder as a present (December 2026)
+  { sku: 'PH6075.BK', photos: ['ga-ma-iq-2-perfetto-black-ph6075-bk-3-'] },
+  { sku: 'PH6075.PK', photos: ['catalog/fen/iq3/2-', 'catalog/fen/iq2/6-'] },
+  { sku: 'PH6080.BK', photos: ['ga-ma-iq-3-perfetto-black-ph6080-bk-14-'] },
+  { sku: 'PH6080.PK', photos: ['ga-ma-iq-3-perfetto-rose-gold-ph6080-pk-19-'] },
+];
+const GIFT_NAME = /\s*\+\s*(у |в )?подар(унок|ок)(?!\p{L})/giu;
+const GIFT_TEXT = /подарун|подарок|подарк|спеціальна пропозиція|специальное предложение/iu;
+
+/** A product of ENDED_GIFTS without its gift (the others as they are). */
+export function withoutEndedGift(p) {
+  const gift = ENDED_GIFTS.find((g) => g.sku === p.sku);
+  if (!gift) return p;
+  const descriptionUa = dropParagraphs(p.descriptionUa, GIFT_TEXT);
+  const descriptionRu = dropParagraphs(p.descriptionRu, GIFT_TEXT);
+  return {
+    ...p,
+    nameUa: p.nameUa.replace(GIFT_NAME, '').trim(),
+    nameRu: p.nameRu.replace(GIFT_NAME, '').trim(),
+    descriptionUa,
+    descriptionRu,
+    metaDescriptionUa: metaDescription(descriptionUa),
+    metaDescriptionRu: metaDescription(descriptionRu),
+    photoUrls: p.photoUrls.filter((url) => !gift.photos.some((part) => url.includes(part))),
+  };
+}
 
 const byContent = (a, b) => a.rank - b.rank || textLength(b.ua.description) - textLength(a.ua.description);
 const hasCyrillic = (s) => /\p{Script=Cyrillic}/u.test(s);
@@ -217,6 +250,7 @@ export async function buildCatalog({ dir = 'output', partnerFile = null, log = c
         available: o.available,
       })),
     });
+    products[products.length - 1] = withoutEndedGift(products.at(-1));
   }
   if (unclassified.length) log(`${unclassified.length} products without a category rule -> "tools-other": ${unclassified.slice(0, 5).map((o) => o.ua.name).join(' | ')}`);
 

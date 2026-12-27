@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { alignAttributes, valueTranslator } from '../src/core/align.js';
 import { canonicalAttribute } from '../src/catalog/attributes.js';
 import { brandFamily, brandFromName, canonicalBrand } from '../src/catalog/brands.js';
-import { photoCandidates, priceOffer } from '../src/catalog/build.js';
+import { photoCandidates, priceOffer, withoutEndedGift } from '../src/catalog/build.js';
 import { cleanDescription } from '../src/catalog/html.js';
 import { groupOffers, skuKey } from '../src/catalog/offers.js';
 import { slugify } from '../src/catalog/slug.js';
@@ -174,4 +174,28 @@ test('partner matching: main page beats its duplicate; a code in the name fixes 
     'babylisspro:FX797E': 'FX797E',
     'jaguar:85605': '85605',
   });
+});
+
+test('an ended gift: gone from the name, the description and the photos (only for the listed codes)', () => {
+  const p = {
+    sku: 'PH6080.BK',
+    nameUa: 'Фен GaMa iQ3 Perfetto Oxy Active Black 1600Вт PH6080.BK + подарунок',
+    nameRu: 'Фен GaMa iQ3 Perfetto Oxy Active Black 1600Вт PH6080.BK + подарок',
+    descriptionUa: '<p><strong>СПЕЦІАЛЬНА ПРОПОЗИЦІЯ</strong></p>\n<p>Купуйте фен і отримайте підставку у подарунок!</p>\n<p><strong>ТУРБО-РЕЖИМ</strong><br>120 000 обертів.</p>',
+    descriptionRu: '<p><strong>СПЕЦИАЛЬНОЕ ПРЕДЛОЖЕНИЕ</strong></p>\n<p>Получите подставку в подарок!</p>\n<p>Турбо-режим.</p>',
+    photoUrls: [
+      'https://vroda-ua.com/image/cache/catalog/easyphoto/1/fen-dlya-volossya-ga-ma-iq-3-perfetto-black-ph6080-bk-14-860x860.jpg',
+      'https://vroda-ua.com/image/cache/catalog/easyphoto/1/fen-dlya-volossya-ga-ma-iq-3-perfetto-black-ph6080-bk-1-860x860.jpg',
+    ],
+  };
+  const out = withoutEndedGift(p);
+  assert.equal(out.nameUa, 'Фен GaMa iQ3 Perfetto Oxy Active Black 1600Вт PH6080.BK');
+  assert.equal(out.nameRu, 'Фен GaMa iQ3 Perfetto Oxy Active Black 1600Вт PH6080.BK');
+  assert.equal(out.descriptionUa, '<p><strong>ТУРБО-РЕЖИМ</strong><br>120 000 обертів.</p>');
+  assert.equal(out.descriptionRu, '<p>Турбо-режим.</p>');
+  assert.equal(out.metaDescriptionUa, 'ТУРБО-РЕЖИМ 120 000 обертів.');
+  assert.deepEqual(out.photoUrls, [p.photoUrls[1]]);
+  // other products keep their gifts
+  const other = { ...p, sku: 'SM1305' };
+  assert.equal(withoutEndedGift(other), other);
 });

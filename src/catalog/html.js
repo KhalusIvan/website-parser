@@ -84,6 +84,19 @@ export function cleanDescription(html) {
   return textLength(out) ? out : '';
 }
 
+/** The description without the paragraphs (and list items, headings) whose text matches `re`. */
+export function dropParagraphs(html, re) {
+  if (!html) return '';
+  const $ = cheerio.load(`<div id="root">${html}</div>`, null, false);
+  $('#root').find('p, li, h2, h3, h4').each((_, el) => {
+    if (re.test($(el).text())) $(el).remove();
+  });
+  $('#root').find('ul, ol').each((_, el) => {
+    if (!$(el).text().trim()) $(el).remove();
+  });
+  return ($('#root').html() ?? '').replace(/^\s+/, '').trim();
+}
+
 /** Visible text length of an HTML string. */
 export function textLength(html) {
   return String(html ?? '')
